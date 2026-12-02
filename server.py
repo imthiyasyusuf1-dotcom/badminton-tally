@@ -3,7 +3,7 @@
 import json, os, threading, queue
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-PLAYERS = ["Matty", "Wilford", "Sidney", "Marcus"]
+PLAYERS = ["Marcus", "Wilford", "Sidney", "Yusuf"]
 DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scores.json")
 lock = threading.Lock()
 subs = set()
@@ -43,52 +43,54 @@ PAGE = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b1220">
+<meta name="theme-color" content="#121413">
 <script>if(location.pathname==="/badminton")document.write('<base href="/badminton/">')</script>
-<title>Badminton Tally</title>
+<title>Badminton tally</title>
 <style>
-  :root{--bg:#0b1220;--card:#131c2e;--line:#22304a;--txt:#f1f5f9;--mut:#8a99b3;--acc:#a3e635;--red:#f87171}
+  :root{--bg:#121413;--raised:#1a1c1b;--step:#222523;--line:rgba(237,238,234,.08);--txt:#edeeea;--sec:#a3a6a1;--mut:#6f726e;--acc:#c8f04f;--red:#e5807a;--ease:cubic-bezier(.2,.7,.2,1)}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0}
-  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:radial-gradient(1200px 600px at 50% -200px,#1b2a4a,var(--bg));color:var(--txt);min-height:100vh;padding:max(18px,env(safe-area-inset-top)) 16px 40px}
+  body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt);min-height:100vh;padding:max(24px,env(safe-area-inset-top)) 16px 40px;-webkit-font-smoothing:antialiased}
   .wrap{max-width:520px;margin:0 auto}
-  h1{font-size:24px;font-weight:800;text-align:center;margin:8px 0 4px;letter-spacing:.2px}
-  .status{display:flex;align-items:center;justify-content:center;gap:8px;color:var(--mut);font-size:13px;margin-bottom:6px}
-  .dot{width:9px;height:9px;border-radius:50%;background:#64748b}
-  .dot.on{background:var(--acc);box-shadow:0 0 0 0 rgba(163,230,53,.6);animation:pulse 1.8s infinite}
-  @keyframes pulse{70%{box-shadow:0 0 0 9px rgba(163,230,53,0)}100%{box-shadow:0 0 0 0 rgba(163,230,53,0)}}
-  .hint{text-align:center;color:var(--mut);font-size:13px;margin:0 0 16px}
-  .row{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 14px 14px 16px;margin-bottom:12px;display:grid;grid-template-columns:1fr auto;gap:10px 12px;align-items:center;transition:border-color .25s}
-  .row.lead{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
-  .row.bump{animation:bump .35s}
-  @keyframes bump{40%{transform:scale(1.025)}}
-  .top{display:flex;align-items:baseline;gap:10px;min-width:0}
-  .name{font-size:20px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .crown{font-size:16px;visibility:hidden}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 4px}
+  h1{font-size:22px;font-weight:600;margin:0;letter-spacing:-.2px}
+  .status{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:13px}
+  .dot{width:8px;height:8px;border-radius:4px;background:var(--mut);transition:background-color .2s var(--ease)}
+  .dot.on{background:var(--acc)}
+  .hint{color:var(--sec);font-size:15px;line-height:1.4;margin:8px 4px 24px}
+  .row{background:var(--raised);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:8px;display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;transition:border-color .2s var(--ease)}
+  .row.lead{border-color:rgba(200,240,79,.45)}
+  .top{display:flex;align-items:baseline;gap:8px;min-width:0}
+  .name{font-size:18px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .crown{font-size:12px;font-weight:500;color:var(--acc);visibility:hidden}
   .lead .crown{visibility:visible}
-  .num{font-size:34px;font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums;min-width:44px;text-align:center}
+  .num{font-size:32px;font-weight:500;font-variant-numeric:tabular-nums;min-width:44px;text-align:center;transition:color .2s var(--ease)}
+  .lead .num{color:var(--acc)}
   .btns{display:flex;gap:8px;align-items:center;justify-content:flex-end}
-  button{border:0;cursor:pointer;font-weight:800;transition:transform .08s}
-  button:active{transform:scale(.9)}
-  .plus{width:54px;height:54px;border-radius:16px;background:var(--acc);color:#0b1220;font-size:28px}
-  .minus{width:42px;height:42px;border-radius:13px;background:#1c2942;color:var(--red);font-size:22px;border:1px solid var(--line)}
-  .tally{grid-column:1/-1;min-height:34px;display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;padding:2px 0 0 4px}
-  .grp{position:relative;display:flex;gap:5px;height:30px;align-items:stretch}
-  .bar{width:3px;border-radius:2px;background:var(--txt);animation:pop .25s}
-  .slash{position:absolute;left:-3px;right:-3px;top:50%;height:3px;margin-top:-1px;border-radius:2px;background:var(--acc);transform:rotate(-24deg)}
-  @keyframes pop{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  button{border:0;cursor:pointer;font-family:inherit;transition:transform .1s var(--ease),background-color .2s var(--ease)}
+  button:active{transform:scale(.95)}
+  button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+  button svg{display:block;margin:auto}
+  .plus{width:48px;height:48px;border-radius:12px;background:var(--acc);color:#121413}
+  .minus{width:40px;height:40px;border-radius:10px;background:var(--step);color:var(--sec);border:1px solid var(--line)}
+  .tally{grid-column:1/-1;min-height:28px;display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;padding-top:12px;border-top:1px solid var(--line)}
+  .grp{position:relative;display:flex;gap:6px;height:24px;align-items:stretch}
+  .bar{width:3px;border-radius:2px;background:var(--txt)}
+  .slash{position:absolute;left:-4px;right:-4px;top:50%;height:3px;margin-top:-2px;border-radius:2px;background:var(--acc);transform:rotate(-24deg)}
   .zero{color:var(--mut);font-size:13px}
-  .foot{display:flex;justify-content:space-between;align-items:center;margin-top:18px;color:var(--mut);font-size:13px}
-  .reset{background:transparent;color:var(--red);border:1px solid var(--line);padding:10px 16px;border-radius:12px;font-size:13px;font-weight:700}
+  .foot{display:flex;justify-content:space-between;align-items:center;margin-top:16px;padding:0 4px;color:var(--mut);font-size:13px;font-variant-numeric:tabular-nums}
+  .reset{background:transparent;color:var(--red);padding:8px 0;font-size:14px;font-weight:500}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>🏸 Badminton Tally</h1>
-  <div class="status"><span class="dot" id="dot"></span><span id="st">connecting...</span></div>
-  <div class="hint">tap + when you win a game. everyone sees it instantly.</div>
+  <header>
+    <h1>Badminton tally</h1>
+    <div class="status"><span class="dot" id="dot"></span><span id="st">Connecting</span></div>
+  </header>
+  <p class="hint">Tap + after every game you win. Everyone sees it straight away</p>
   <div id="list"></div>
-  <div class="foot"><span id="total"></span><button class="reset" id="resetBtn">Reset all</button></div>
+  <div class="foot"><span id="total"></span><button class="reset" id="resetBtn">Reset scores</button></div>
 </div>
 <script>
 const PLAYERS = __PLAYERS__;
@@ -98,9 +100,9 @@ const rows = {};
 function el(tag, cls, text){ const e = document.createElement(tag); if(cls) e.className = cls; if(text !== undefined) e.textContent = text; return e; }
 PLAYERS.forEach(n => {
   const row = el('div','row');
-  const top = el('div','top'); top.append(el('span','name',n), el('span','crown','\u{1F451}'));
+  const top = el('div','top'); top.append(el('span','name',n), el('span','crown','Leads'));
   const btns = el('div','btns');
-  const minus = el('button','minus','\u2212'); const num = el('span','num','0'); const plus = el('button','plus','+');
+  const minus = el('button','minus'); minus.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M5 12h14"/></svg>'; minus.setAttribute('aria-label','Take a win off '+n); const num = el('span','num','0'); const plus = el('button','plus'); plus.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>'; plus.setAttribute('aria-label','Add a win for '+n);
   minus.onclick = () => change(n,-1); plus.onclick = () => change(n,1);
   btns.append(minus, num, plus);
   row.append(top, btns, el('div','tally'));
@@ -123,7 +125,7 @@ function render(s){
     if(prev[n] !== v){
       row.querySelector('.num').textContent = v;
       drawTally(row.querySelector('.tally'), v);
-      if(prev[n] !== undefined && v > prev[n]){ row.classList.remove('bump'); void row.offsetWidth; row.classList.add('bump'); }
+      
     }
     row.classList.toggle('lead', max>0 && v===max);
     prev[n] = v;
@@ -131,7 +133,7 @@ function render(s){
   document.getElementById('total').textContent = total + (total===1?' game played':' games played');
 }
 function apply(d){ if(d.v < lastV) return; lastV = d.v; state = d.scores; render(state); }
-function live(on){ document.getElementById('dot').classList.toggle('on', on); document.getElementById('st').textContent = on ? 'live' : 'reconnecting...'; }
+function live(on){ document.getElementById('dot').classList.toggle('on', on); document.getElementById('st').textContent = on ? 'Live' : 'Reconnecting'; }
 async function post(path, body){
   const r = await fetch(path.replace(/^\//,''), {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body||{})});
   apply(await r.json());
